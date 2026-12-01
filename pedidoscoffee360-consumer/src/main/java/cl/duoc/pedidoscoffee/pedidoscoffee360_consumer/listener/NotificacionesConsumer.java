@@ -1,5 +1,6 @@
 package cl.duoc.pedidoscoffee.pedidoscoffee360_consumer.listener;
 import cl.duoc.pedidoscoffee.pedidoscoffee360_consumer.config.RabbitNames;
+import cl.duoc.pedidoscoffee.pedidoscoffee360_consumer.service.PedidoErrorService;
 
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -9,6 +10,12 @@ import java.io.IOException;
 
 @Component
 public class NotificacionesConsumer{
+
+    private final PedidoErrorService pedidoErrorService;
+
+    public NotificacionesConsumer(PedidoErrorService pedidoErrorService){
+        this.pedidoErrorService = pedidoErrorService;
+    }
 
     //Cantidad maxima de intentos sobre UNA misma entrega (si todos fallan, llega UN mensaje a la DLQ)
     private static final int MAX_INTENTOS = 3;
@@ -44,6 +51,8 @@ public class NotificacionesConsumer{
                     //Se acabaron los intentos, rechazamos el mensaje y no lo reencolamos, va a la DLQ
                     channel.basicNack(deliveryTag, false, false);
                     System.out.println("[NOTIFICACIONES] NACK Enviada: sin intentos, pedido enviado a la DLQ");
+                    //Ademas de la DLQ de RabbitMQ, el error queda registrado en Kafka (hibrido)
+                    pedidoErrorService.registrar(mensaje, RabbitNames.NOTIFICACIONES_QUEUE, MAX_INTENTOS);
                     return;
                 }
                 try{
